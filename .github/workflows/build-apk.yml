@@ -1,0 +1,391 @@
+name: Build DScan APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Prepare DScan Android project
+        run: |
+          mkdir -p dscan-app/app/src/main/java/com/dscan/app
+          mkdir -p dscan-app/app/src/main/res/layout
+          mkdir -p dscan-app/app/src/main/res/values
+
+          cat << 'EOF' > dscan-app/settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "DScan"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > dscan-app/build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat << 'EOF' > dscan-app/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > dscan-app/app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.dscan.app"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.dscan.app"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+          }
+          EOF
+
+          cat << 'EOF' > dscan-app/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+                  tools:ignore="QueryAllPackagesPermission" />
+              <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+                  tools:ignore="ProtectedPermissions" />
+              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+              <application
+                  android:allowBackup="false"
+                  android:label="DScan"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.DScan">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > dscan-app/app/src/main/res/values/themes.xml
+          <resources>
+              <style name="Theme.DScan" parent="Theme.Material3.Dark.NoActionBar">
+                  <item name="android:colorBackground">#090D16</item>
+                  <item name="android:statusBarColor">#090D16</item>
+                  <item name="android:navigationBarColor">#090D16</item>
+              </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > dscan-app/app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#090D16"
+              android:fillViewport="true">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical"
+                  android:padding="16dp">
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="DScan"
+                      android:textColor="#F8FAFC"
+                      android:textSize="26sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Android Deep Scan • فحص حقيقي بدون نت"
+                      android:textColor="#94A3B8"
+                      android:textSize="13sp"
+                      android:layout_marginBottom="16dp" />
+                  <Button
+                      android:id="@+id/btnScan"
+                      android:layout_width="match_parent"
+                      android:layout_height="54dp"
+                      android:text="ابدأ الفحص العميق الآن"
+                      android:textStyle="bold"
+                      android:backgroundTint="#10B981"
+                      android:textColor="#052E16" />
+                  <Button
+                      android:id="@+id/btnUsagePerm"
+                      android:layout_width="match_parent"
+                      android:layout_height="44dp"
+                      android:layout_marginTop="8dp"
+                      android:text="تفعيل صلاحية قراءة التطبيقات المفتوحة"
+                      android:backgroundTint="#1E293B"
+                      android:textColor="#38BDF8"
+                      android:visibility="gone" />
+                  <TextView
+                      android:id="@+id/tvSummary"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="14dp"
+                      android:background="#111827"
+                      android:padding="14dp"
+                      android:textColor="#F1F5F9"
+                      android:textSize="14sp"
+                      android:text="اضغط «ابدأ الفحص العميق الآن» لعرض حالة الجهاز." />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="16dp"
+                      android:layout_marginBottom="6dp"
+                      android:text="التطبيقات المثبتة من خارج Google Play"
+                      android:textColor="#FBBF24"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+                  <LinearLayout
+                      android:id="@+id/suspiciousContainer"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="16dp"
+                      android:layout_marginBottom="6dp"
+                      android:text="آخر التطبيقات استخداماً"
+                      android:textColor="#38BDF8"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+                  <LinearLayout
+                      android:id="@+id/heavyAppsContainer"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical" />
+              </LinearLayout>
+          </ScrollView>
+          EOF
+
+          cat << 'EOF' > dscan-app/app/src/main/java/com/dscan/app/MainActivity.kt
+          package com.dscan.app
+
+          import android.app.ActivityManager
+          import android.app.AppOpsManager
+          import android.app.usage.UsageStatsManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.IntentFilter
+          import android.content.pm.ApplicationInfo
+          import android.content.pm.PackageManager
+          import android.net.Uri
+          import android.os.BatteryManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Environment
+          import android.os.Process
+          import android.os.StatFs
+          import android.provider.Settings
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+          import java.text.DecimalFormat
+
+          class MainActivity : AppCompatActivity() {
+              private lateinit var tvSummary: TextView
+              private lateinit var btnUsagePerm: Button
+              private lateinit var suspiciousContainer: LinearLayout
+              private lateinit var heavyAppsContainer: LinearLayout
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+                  tvSummary = findViewById(R.id.tvSummary)
+                  btnUsagePerm = findViewById(R.id.btnUsagePerm)
+                  suspiciousContainer = findViewById(R.id.suspiciousContainer)
+                  heavyAppsContainer = findViewById(R.id.heavyAppsContainer)
+                  findViewById<Button>(R.id.btnScan).setOnClickListener { runDeepScan() }
+                  btnUsagePerm.setOnClickListener {
+                      startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                  }
+                  runDeepScan()
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  btnUsagePerm.visibility = if (hasUsagePermission()) android.view.View.GONE else android.view.View.VISIBLE
+              }
+
+              private fun runDeepScan() {
+                  val df = DecimalFormat("#.#")
+                  val sb = StringBuilder()
+                  sb.appendLine("الجهاز: ${Build.MANUFACTURER} ${Build.MODEL}")
+                  sb.appendLine("النظام: Android ${Build.VERSION.RELEASE} (أمان: ${Build.VERSION.SECURITY_PATCH})")
+
+                  val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                  val level = bat?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                  val scale = bat?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                  val pct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
+                  val status = bat?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                  val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+                  val tempC = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+                  val batMsg = when {
+                      charging -> "جاري الشحن ($pct%)"
+                      pct in 0..19 -> "برجاء الشحن ($pct%)"
+                      pct in 20..49 -> "البطارية اقتربت على وجوب الشحن، لازم تشحن ($pct%)"
+                      pct >= 50 -> "مناسبة ($pct%)"
+                      else -> "غير متاحة"
+                  }
+                  sb.appendLine("البطارية: $batMsg | الحرارة: ${tempC}°C")
+
+                  val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                  val mi = ActivityManager.MemoryInfo()
+                  am.getMemoryInfo(mi)
+                  val totalRam = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
+                  val availRam = mi.availMem / (1024.0 * 1024.0 * 1024.0)
+                  val usedPct = if (totalRam > 0) ((totalRam - availRam) / totalRam) * 100 else 0.0
+                  sb.appendLine("الرام: متاح ${df.format(availRam)} GB من ${df.format(totalRam)} GB (${usedPct.toInt()}% مستخدم)")
+
+                  val stat = StatFs(Environment.getDataDirectory().path)
+                  val totalSto = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
+                  val freeSto = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
+                  val freePct = if (totalSto > 0) (freeSto / totalSto) * 100 else 0.0
+                  sb.appendLine("المساحة: فارغ ${df.format(freeSto)} GB من ${df.format(totalSto)} GB (${freePct.toInt()}%)")
+
+                  val reasons = mutableListOf<String>()
+                  if (usedPct >= 85) reasons.add("ضغط رام")
+                  if (freePct < 15) reasons.add("مساحة ممتلئة")
+                  if (tempC >= 40) reasons.add("حرارة عالية")
+                  sb.appendLine("الأداء: " + if (reasons.isEmpty()) "خفيف وسريع" else "تقيل (${reasons.joinToString(" + ")})")
+
+                  tvSummary.text = sb.toString().trim()
+                  loadSideloadedApps()
+                  loadHeavyApps()
+              }
+
+              private fun loadSideloadedApps() {
+                  suspiciousContainer.removeAllViews()
+                  val pm = packageManager
+                  val list = pm.getInstalledApplications(PackageManager.GET_META_DATA).filter { app ->
+                      if ((app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 || app.packageName == packageName) return@filter false
+                      val inst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                          try { pm.getInstallSourceInfo(app.packageName).installingPackageName } catch (_: Exception) { null }
+                      } else {
+                          @Suppress("DEPRECATION") pm.getInstallerPackageName(app.packageName)
+                      }
+                      inst != "com.android.vending"
+                  }
+                  if (list.isEmpty()) {
+                      suspiciousContainer.addView(makeNote("ممتاز: لا توجد تطبيقات من خارج Google Play."))
+                      return
+                  }
+                  list.take(15).forEach { app ->
+                      suspiciousContainer.addView(makeAppRow(pm.getApplicationLabel(app).toString(), app.packageName, "مثبت خارج المتجر"))
+                  }
+              }
+
+              private fun loadHeavyApps() {
+                  heavyAppsContainer.removeAllViews()
+                  if (!hasUsagePermission()) {
+                      btnUsagePerm.visibility = android.view.View.VISIBLE
+                      heavyAppsContainer.addView(makeNote("فعّل الصلاحية بالأعلى لعرض التطبيقات المفتوحة."))
+                      return
+                  }
+                  val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                  val end = System.currentTimeMillis()
+                  val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, end - 86_400_000L, end)
+                      .filter { it.totalTimeInForeground > 60_000L && it.packageName != packageName }
+                      .sortedByDescending { it.totalTimeInForeground }
+                      .take(8)
+                  if (stats.isEmpty()) {
+                      heavyAppsContainer.addView(makeNote("لا توجد بيانات كافية في آخر 24 ساعة."))
+                      return
+                  }
+                  val pm = packageManager
+                  stats.forEach { st ->
+                      val name = try { pm.getApplicationLabel(pm.getApplicationInfo(st.packageName, 0)).toString() } catch (_: Exception) { st.packageName }
+                      heavyAppsContainer.addView(makeAppRow(name, st.packageName, "آخر 24 س: ${st.totalTimeInForeground / 60_000L} دقيقة"))
+                  }
+              }
+
+              private fun hasUsagePermission(): Boolean {
+                  val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+                  val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+                  } else {
+                      @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+                  }
+                  return mode == AppOpsManager.MODE_ALLOWED
+              }
+
+              private fun makeNote(t: String) = TextView(this).apply {
+                  text = t; setTextColor(0xFF94A3B8.toInt()); textSize = 13f; setPadding(0, 6, 0, 6)
+              }
+
+              private fun makeAppRow(name: String, pkg: String, meta: String) = LinearLayout(this).apply {
+                  orientation = LinearLayout.HORIZONTAL
+                  setBackgroundColor(0xFF111827.toInt())
+                  setPadding(20, 14, 20, 14)
+                  layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
+                  addView(LinearLayout(this@MainActivity).apply {
+                      orientation = LinearLayout.VERTICAL
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                      addView(TextView(this@MainActivity).apply { text = name; setTextColor(0xFFF8FAFC.toInt()); textSize = 14f })
+                      addView(TextView(this@MainActivity).apply { text = meta; setTextColor(0xFF94A3B8.toInt()); textSize = 12f })
+                  })
+                  addView(Button(this@MainActivity).apply {
+                      text = "تفاصيل"; setBackgroundColor(0xFF1E293B.toInt()); setTextColor(0xFF38BDF8.toInt())
+                      setOnClickListener { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) }
+                  })
+                  addView(Button(this@MainActivity).apply {
+                      text = "حذف"; setBackgroundColor(0xFFEF4444.toInt()); setTextColor(0xFFFFFFFF.toInt())
+                      setOnClickListener { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))) }
+                  })
+              }
+          }
+          EOF
+      - name: Build Debug APK
+        working-directory: dscan-app
+        run: gradle assembleDebug --no-daemon
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DScan-debug-apk
+          path: dscan-app/app/build/outputs/apk/debug/app-debug.apk
